@@ -4,7 +4,16 @@ local map = require 'utils.map'
 
 require 'concessions'
 
--- Set highlight on search, but clear on pressing <Esc> in normal mode
+-- Store a monotonic deadline, not temporary mappings that need a timer to
+-- restore them. Even input processed before scheduled callbacks sees expiry.
+local RESIZE_REPEAT_NS = 800 * 1000 * 1000
+local resize_until = 0
+
+local function resize_active()
+  return vim.uv.hrtime() < resize_until
+end
+
+-- Esc cancels a live resize sequence; otherwise keep its normal behavior.
 vim.opt.hlsearch = true
 -- Wrapped in a function so the <C-w> resize-mode machinery can re-apply it on
 -- exit (resize mode temporarily hijacks <Esc>).
@@ -336,7 +345,7 @@ local function save_all_and_quit()
     return
   end
 
-  vim.cmd('qa!')
+  vim.cmd 'qa!'
 end
 
 map('n', '<leader>wq', save_all_and_quit, { desc = 'Save all named files and quit' })
