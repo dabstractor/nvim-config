@@ -87,10 +87,10 @@ P.S. You can delete this when you're done too. It's your config now! :)
 -- [[ Basic Autocommands ]]
 --  See `:help lua-guide-autocommands`
 
-require 'plugins.filetree'
 require 'config'
 require 'autocmd'
 require 'lazy-kickstart'
+require 'plugins.filetree'
 
 -- [[ Configure and install plugins ]]
 --
@@ -152,7 +152,7 @@ require('lazy').setup({
   -- after the plugin has been loaded:
   --  config = function() ... end
 
-  require 'plugins.which-key',
+  -- require 'plugins.which-key',
 
   -- NOTE: Plugins can specify dependencies.
   --

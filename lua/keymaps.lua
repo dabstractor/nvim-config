@@ -20,7 +20,16 @@ vim.opt.hlsearch = true
 local apply_esc_mapping = function()
   map('n', '<Esc>', '<cmd>nohlsearch<CR>', { desc = 'Clear search highlight' })
 end
-apply_esc_mapping()
+
+-- Esc cancels a live resize sequence; otherwise keep its normal behavior.
+vim.opt.hlsearch = true
+map('n', '<Esc>', function()
+  if resize_active() then
+    resize_until = 0
+  else
+    vim.cmd.nohlsearch()
+  end
+end, { desc = 'Cancel pane resize or clear search highlight' })
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
 -- is not what someone will guess without a bit more experience.
@@ -68,10 +77,10 @@ map('n', '<C-l>', ':winc l<cr>', { desc = 'Move focus to the right pane', silent
 map('n', '<C-k>', ':winc k<cr>', { desc = 'Move focus to the upper pane', silent = true })
 map('n', '<C-j>', ':winc j<cr>', { desc = 'Move focus to the lower pane', silent = true })
 
-map({ 'n', 'i' }, '<C-ScrollWheelUp>', ':winc h<cr>', { desc = 'Move focus to the left pane', silent = true })
-map({ 'n', 'i' }, '<C-ScrollWheelDown>', ':winc l<cr>', { desc = 'Move focus to the right pane', silent = true })
-map({ 'n', 'i' }, '<C-S-ScrollWheelUp>', ':winc k<cr>', { desc = 'Move focus to the upper pane', silent = true })
-map({ 'n', 'i' }, '<C-S-ScrollWheelDown>', ':winc j<cr>', { desc = 'Move focus to the lower pane', silent = true })
+-- map({ 'n', 'i' }, '<C-ScrollWheelUp>', ':winc h<cr>', { desc = 'Move focus to the left pane', silent = true })
+-- map({ 'n', 'i' }, '<C-ScrollWheelDown>', ':winc l<cr>', { desc = 'Move focus to the right pane', silent = true })
+-- map({ 'n', 'i' }, '<C-S-ScrollWheelUp>', ':winc k<cr>', { desc = 'Move focus to the upper pane', silent = true })
+-- map({ 'n', 'i' }, '<C-S-ScrollWheelDown>', ':winc j<cr>', { desc = 'Move focus to the lower pane', silent = true })
 
 -- Window tiling
 map({ 'n', 'i' }, '<C-A-o>', ':only<cr>', { desc = 'Pane becomes the only one', silent = true })
@@ -164,93 +173,6 @@ map({ 'n', 'i' }, '<C-A-ScrollWheelUp>', smart_resize_horizontal(-1), { desc = '
 map({ 'n', 'i' }, '<C-A-ScrollWheelDown>', smart_resize_horizontal(1), { desc = 'Resize vertical pane right', silent = true })
 map({ 'n', 'i' }, '<C-A-S-ScrollWheelDown>', smart_resize_vertical(1), { desc = 'Resize horizontal pane up', silent = true })
 map({ 'n', 'i' }, '<C-A-S-ScrollWheelUp>', smart_resize_vertical(-1), { desc = 'Resize horizontal pane down', silent = true })
-
--- Pane resize mode with C-w + scroll/arrows (repeatable)
--- Timeout matches the tmux pane-resize repeat window (see @resize_repeat_active
--- handling in ~/.config/tmux/tmux.conf). Regression note: 767c685 quietly
--- dropped this to 1000ms during the nvim-auto-pane migration.
-local RESIZE_MODE_TIMEOUT_MS = 1500
-
-local resize_mode_timer = nil
-local resize_mode_active = false
-
--- Forward-declared so exit_resize_mode can restore the real scroll-wheel
--- mappings once the resize-mode hijack ends. Defined further down, beside
--- makeScroll / makeInsertScroll.
-local apply_scroll_mappings
-
-local function exit_resize_mode()
-  -- Only stop (not close) the timer here: when the timeout fires, this runs
-  -- *from* the timer's own callback, and nvim's defer_fn wrapper is already
-  -- closing the handle — calling :close() again raises "already closing",
-  -- which used to abort the restore below.
-  if resize_mode_timer then
-    resize_mode_timer:stop()
-    resize_mode_timer = nil
-  end
-  resize_mode_active = false
-  -- Restore normal wheel behavior: scroll the focused pane, not whichever
-  -- pane the mouse is over. (The default handler targets the mouse window,
-  -- which is exactly the bug these mappings exist to prevent.) The arrow
-  -- overrides have no baseline mapping, so deleting them suffices (pcall in
-  -- case something else already removed them mid-mode). <Esc>, unlike the
-  -- arrows, DOES have a baseline mapping (nohlsearch clear at the top of this
-  -- file), so it is restored rather than deleted — deleting it used to kill
-  -- search-highlight clearing until restart.
-  apply_scroll_mappings()
-  for _, key in ipairs { '<Left>', '<Right>', '<Up>', '<Down>' } do
-    pcall(vim.api.nvim_del_keymap, 'n', key)
-  end
-  apply_esc_mapping()
-end
-
-local function reset_resize_timer()
-  -- Replaced timers never fired, so stop+close is safe (and avoids leaking
-  -- a uv handle on every resize action).
-  if resize_mode_timer then
-    resize_mode_timer:stop()
-    resize_mode_timer:close()
-  end
-  resize_mode_timer = vim.defer_fn(exit_resize_mode, RESIZE_MODE_TIMEOUT_MS)
-end
-
-local function make_resize_action(resize_fn)
-  return function()
-    resize_fn()
-    reset_resize_timer()
-  end
-end
-
-local function enter_resize_mode(initial_resize_fn)
-  return function()
-    initial_resize_fn()
-    if resize_mode_active then
-      reset_resize_timer()
-      return
-    end
-    resize_mode_active = true
-    local opts = { noremap = true, silent = true }
-    vim.api.nvim_set_keymap('n', '<ScrollWheelLeft>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_horizontal(-1)) }))
-    vim.api.nvim_set_keymap('n', '<ScrollWheelRight>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_horizontal(1)) }))
-    vim.api.nvim_set_keymap('n', '<ScrollWheelUp>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_vertical(-1)) }))
-    vim.api.nvim_set_keymap('n', '<ScrollWheelDown>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_vertical(1)) }))
-    vim.api.nvim_set_keymap('n', '<Left>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_horizontal(-1)) }))
-    vim.api.nvim_set_keymap('n', '<Right>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_horizontal(1)) }))
-    vim.api.nvim_set_keymap('n', '<Up>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_vertical(-1)) }))
-    vim.api.nvim_set_keymap('n', '<Down>', '', vim.tbl_extend('force', opts, { callback = make_resize_action(smart_resize_vertical(1)) }))
-    vim.api.nvim_set_keymap('n', '<Esc>', '', vim.tbl_extend('force', opts, { callback = exit_resize_mode }))
-    reset_resize_timer()
-  end
-end
-
-map('n', '<C-w><ScrollWheelLeft>', enter_resize_mode(smart_resize_horizontal(-1)), { desc = 'Resize pane narrower', silent = true })
-map('n', '<C-w><ScrollWheelRight>', enter_resize_mode(smart_resize_horizontal(1)), { desc = 'Resize pane wider', silent = true })
-map('n', '<C-w><ScrollWheelUp>', enter_resize_mode(smart_resize_vertical(-1)), { desc = 'Resize pane shorter', silent = true })
-map('n', '<C-w><ScrollWheelDown>', enter_resize_mode(smart_resize_vertical(1)), { desc = 'Resize pane taller', silent = true })
-map('n', '<C-w><Left>', enter_resize_mode(smart_resize_horizontal(-1)), { desc = 'Resize pane narrower', silent = true })
-map('n', '<C-w><Right>', enter_resize_mode(smart_resize_horizontal(1)), { desc = 'Resize pane wider', silent = true })
-map('n', '<C-w><Up>', enter_resize_mode(smart_resize_vertical(-1)), { desc = 'Resize pane shorter', silent = true })
-map('n', '<C-w><Down>', enter_resize_mode(smart_resize_vertical(1)), { desc = 'Resize pane taller', silent = true })
 
 local closeTab = function()
   require('mini.bufremove').unshow()
@@ -511,7 +433,10 @@ local makeScroll = function(direction)
   local axis = (direction == 'h' or direction == 'l') and 'h' or 'v'
 
   return function()
-    local scroll = axis == 'v' and vim.opt.scroll:get() or vim.opt.sidescroll:get() or 10
+    print(vim.opt.scroll:get())
+    print(vim.opt.sidescroll:get())
+
+    local scroll = axis == 'v' and vim.opt.scroll:get() or vim.opt.sidescroll:get() or 1
     vim.api.nvim_feedkeys(scroll .. direction, 'n', true)
   end
 end
@@ -529,26 +454,77 @@ end
 -- diffview
 map({ 'n', 'i', 'v' }, '<leader>dv', '<cmd>DiffviewOpen<cr>', { desc = 'DiffViewToggle', noremap = true, silent = true })
 
--- By default a wheel event scrolls whichever pane the mouse is hovering.
--- Bind the wheel to normal-mode movement so it always scrolls the *focused*
--- pane instead. Wrapped in a function so the <C-w> resize-mode machinery can
--- re-apply it on exit (resize mode temporarily repurposes the wheel).
-apply_scroll_mappings = function()
-  map({ 'n', 'v' }, '<ScrollWheelUp>', makeScroll 'k', { desc = 'Scroll up' })
-  map({ 'n', 'v' }, '<ScrollWheelDown>', makeScroll 'j', { desc = 'Scroll down' })
-  map('i', '<ScrollWheelUp>', makeInsertScroll 'k', { desc = 'Scroll up', silent = true })
-  map('i', '<ScrollWheelDown>', makeInsertScroll 'j', { desc = 'Scroll down', silent = true })
+-- <C-w> + wheel/arrow starts a resize sequence. Unprefixed wheel/arrow
+-- events resize only within 1.5 seconds of the last resize input.
+for _, binding in ipairs {
+  { 'Left', 'h', smart_resize_horizontal(-1), 'narrower' },
+  { 'Right', 'l', smart_resize_horizontal(1), 'wider' },
+  { 'Up', 'k', smart_resize_vertical(-1), 'shorter' },
+  { 'Down', 'j', smart_resize_vertical(1), 'taller' },
+} do
+  local direction, motion, resize, size = unpack(binding)
+  local arrow = '<' .. direction .. '>'
+  local wheel = '<ScrollWheel' .. direction .. '>'
+  local plug = '<Plug>(PaneResize' .. direction .. ')'
+  local resize_desc = 'Resize pane ' .. size
+  local scroll_desc = 'Scroll ' .. direction:lower()
+  local scroll = makeScroll(motion)
+  local vertical = direction == 'Up' or direction == 'Down'
 
-  map({ 'n', 'v' }, '<ScrollWheelLeft>', makeScroll 'h', { desc = 'Scroll left' })
-  map({ 'n', 'v' }, '<ScrollWheelRight>', makeScroll 'l', { desc = 'Scroll right' })
-  map('i', '<ScrollWheelLeft>', makeInsertScroll 'h', { desc = 'Scroll left', silent = true })
-  map('i', '<ScrollWheelRight>', makeInsertScroll 'l', { desc = 'Scroll Right', silent = true })
+  local function check_resize_target()
+    -- With no pane above or below, cancel repeat and use this very input
+    -- as a normal scroll or arrow motion instead of swallowing it.
+    if vertical and not has_vertical_neighbor() then
+      resize_until = 0
+      return false
+    end
+    return true
+  end
+
+  local function resize_and_repeat()
+    resize()
+    resize_until = vim.uv.hrtime() + RESIZE_REPEAT_NS
+  end
+
+  local function resize_or_scroll()
+    if check_resize_target() then
+      resize_and_repeat()
+    else
+      scroll()
+    end
+  end
+
+  map('n', '<C-w>' .. wheel, resize_or_scroll, { desc = resize_desc, silent = true })
+  map('n', plug, resize_and_repeat, { desc = resize_desc, silent = true })
+  -- Return the native arrow when not resizing, preserving counts and motions.
+  -- The <Plug> runs after the expression, outside Neovim's textlock.
+  map('n', '<C-w>' .. arrow, function()
+    return check_resize_target() and plug or arrow
+  end, { desc = resize_desc, expr = true, silent = true })
+  map('n', arrow, function()
+    return resize_active() and check_resize_target() and plug or arrow
+  end, { expr = true, silent = true })
+
+  -- Ordinary wheel input still scrolls the focused pane, not the hovered one.
+  map('n', wheel, function()
+    if resize_active() then
+      resize_or_scroll()
+    else
+      scroll()
+    end
+  end, { desc = scroll_desc })
+  map('v', wheel, scroll, { desc = scroll_desc })
+  map('i', wheel, makeInsertScroll(motion), { desc = scroll_desc, silent = true })
 end
 
-apply_scroll_mappings()
-
-map({ 'n', 'i', 'v' }, '<S-ScrollWheelUp>', '{', { desc = 'Scroll up to whitespace', silent = true })
-map({ 'n', 'i', 'v' }, '<S-ScrollWheelDown>', '}', { desc = 'Scroll down to whitespace', silent = true })
+map({ 'n', 'i', 'v' }, '<S-ScrollWheelUp>', function()
+  vim.api.nvim_feedkeys(math.floor(tonumber(vim.opt.lines:get()) / 2) .. 'k', 'mx', false)
+end, { desc = 'Scroll up half a page', silent = true })
+map({ 'n', 'i', 'v' }, '<S-ScrollWheelDown>', function()
+  vim.api.nvim_feedkeys(math.floor(tonumber(vim.opt.lines:get()) / 2) .. 'j', 'mx', false)
+end, { desc = 'Scroll down half a page', silent = true })
+map({ 'n', 'i', 'v' }, '<C-ScrollWheelUp>', '{', { desc = 'Scroll up to whitespace', silent = true })
+map({ 'n', 'i', 'v' }, '<C-ScrollWheelDown>', '}', { desc = 'Scroll down to whitespace', silent = true })
 map({ 'n', 'i', 'v' }, '<Mouse4>', '<cmd>BufSurfBack<cr>', { desc = 'Navigate back', silent = true })
 map({ 'n', 'i', 'v' }, '<Mouse5>', '<cmd>BufSurfForward<cr>', { desc = 'Navigate forward', silent = true })
 
