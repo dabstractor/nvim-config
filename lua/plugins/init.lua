@@ -73,18 +73,50 @@ return {
   {
     'folke/noice.nvim',
     config = function(_, opts)
-      if vim.g.neovide then
-        vim.defer_fn(function()
-          require('noice').setup(opts)
-        end, 200)
-      else
+      if not vim.g.neovide then
         require('noice').setup(opts)
+        return
       end
+
+      local timer = vim.uv.new_timer()
+
+      if not timer then
+        return
+      end
+
+      timer:start(
+        0,
+        20,
+        vim.schedule_wrap(function()
+          for _, ui in ipairs(vim.api.nvim_list_uis()) do
+            if ui.ext_cmdline or ui.ext_messages then
+              return
+            end
+          end
+
+          timer:close()
+
+          require('noice').setup(opts)
+        end)
+      )
     end,
-    dependencies = {
-      'MunifTanjim/nui.nvim',
-    },
   },
+  --   {
+  --     'folke/noice.nvim',
+  --     event = 'VimEnter',
+  --     config = function(_, opts)
+  --       if vim.g.neovide then
+  --         vim.defer_fn(function()
+  --           require('noice').setup(opts)
+  --         end, 200)
+  --       else
+  --         require('noice').setup(opts)
+  --       end
+  --     end,
+  --     dependencies = {
+  --       'MunifTanjim/nui.nvim',
+  --     },
+  --   },
   {
     'folke/trouble.nvim',
     dependencies = { 'nvim-tree/nvim-web-devicons' },

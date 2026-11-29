@@ -3,6 +3,7 @@ return {
   -- constellation. Loads at startup so lsp.lua can pull LSP capabilities from it.
   'Saghen/blink.cmp',
   version = '*',
+  event = 'InsertEnter',
   dependencies = {
     {
       'L3MON4D3/LuaSnip',
