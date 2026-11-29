@@ -1,0 +1,3 @@
+[submodule "snippets"]
+	path = lua/snippets
+	url = git@github.com:dabstractor/snippets
