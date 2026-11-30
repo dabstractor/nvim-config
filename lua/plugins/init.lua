@@ -94,6 +94,12 @@ return {
             end
           end
 
+          vim.print(vim.inspect(timer))
+
+          if not timer then
+            return
+          end
+
           timer:close()
 
           require('noice').setup(opts)

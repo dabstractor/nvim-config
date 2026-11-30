@@ -4,6 +4,9 @@
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
+vim.g.window_leader = '<C-w>'
+vim.g.tab_leader = '<C-t>'
+
 -- Set to true if you have a Nerd Font installed
 vim.g.have_nerd_font = true
 
