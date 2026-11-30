@@ -4,6 +4,9 @@ local map = require 'utils.map'
 
 require 'concessions'
 
+local tab_leader = vim.g.tab_leader
+local window_leader = vim.g.window_leader
+
 -- Store a monotonic deadline, not temporary mappings that need a timer to
 -- restore them. Even input processed before scheduled callbacks sees expiry.
 local RESIZE_REPEAT_NS = 800 * 1000 * 1000
@@ -15,14 +18,7 @@ end
 
 -- Esc cancels a live resize sequence; otherwise keep its normal behavior.
 vim.opt.hlsearch = true
--- Wrapped in a function so the <C-w> resize-mode machinery can re-apply it on
--- exit (resize mode temporarily hijacks <Esc>).
-local apply_esc_mapping = function()
-  map('n', '<Esc>', '<cmd>nohlsearch<CR>', { desc = 'Clear search highlight' })
-end
 
--- Esc cancels a live resize sequence; otherwise keep its normal behavior.
-vim.opt.hlsearch = true
 map('n', '<Esc>', function()
   if resize_active() then
     resize_until = 0
@@ -77,14 +73,9 @@ map('n', '<C-l>', ':winc l<cr>', { desc = 'Move focus to the right pane', silent
 map('n', '<C-k>', ':winc k<cr>', { desc = 'Move focus to the upper pane', silent = true })
 map('n', '<C-j>', ':winc j<cr>', { desc = 'Move focus to the lower pane', silent = true })
 
--- map({ 'n', 'i' }, '<C-ScrollWheelUp>', ':winc h<cr>', { desc = 'Move focus to the left pane', silent = true })
--- map({ 'n', 'i' }, '<C-ScrollWheelDown>', ':winc l<cr>', { desc = 'Move focus to the right pane', silent = true })
--- map({ 'n', 'i' }, '<C-S-ScrollWheelUp>', ':winc k<cr>', { desc = 'Move focus to the upper pane', silent = true })
--- map({ 'n', 'i' }, '<C-S-ScrollWheelDown>', ':winc j<cr>', { desc = 'Move focus to the lower pane', silent = true })
-
 -- Window tiling
 map({ 'n', 'i' }, '<C-A-o>', ':only<cr>', { desc = 'Pane becomes the only one', silent = true })
-map({ 'n', 'i' }, '<C-A-w>', ':close<cr>', { desc = 'Pane Close', silent = true })
+-- map({ 'n', 'i' }, '<C-A-w>', ':close<cr>', { desc = 'Pane Close', silent = true })
 
 -- Auto-pane (size-aware smart split) is provided by the nvim-auto-pane plugin
 -- (~/projects/nvim-auto-pane), a Lua port of tmux-auto-pane. Its <C-w><CR> /
@@ -174,13 +165,6 @@ map({ 'n', 'i' }, '<C-A-ScrollWheelDown>', smart_resize_horizontal(1), { desc = 
 map({ 'n', 'i' }, '<C-A-S-ScrollWheelDown>', smart_resize_vertical(1), { desc = 'Resize horizontal pane up', silent = true })
 map({ 'n', 'i' }, '<C-A-S-ScrollWheelUp>', smart_resize_vertical(-1), { desc = 'Resize horizontal pane down', silent = true })
 
-local closeTab = function()
-  require('mini.bufremove').unshow()
-end
-
--- map('n', '<Leader>w', closeTab, { desc = 'Close window', silent = true })
--- map('n', '<Leader>q', ':close<cr>', { desc = 'Close window', silent = true })
-
 -- Custom mappings
 
 map('n', '<C-CR>', ':', { desc = 'CMD enter command mode' })
@@ -189,25 +173,65 @@ map('n', '<C-CR>', ':', { desc = 'CMD enter command mode' })
 
 -- map Ctrl + s to Save
 map({ 'n', 'i' }, '<C-s>', ':w<CR>', { desc = 'Save File', silent = true, noremap = true })
-map('n', '<Leader>s', ':w<CR>', { desc = 'Save File', silent = true })
+-- map('n', '<Leader>s', ':w<CR>', { desc = 'Save File', silent = true })
 
 -- map Ctrl+F to telescope live_grep_args (live grep with args)
 map({ 'n', 'i' }, '<C-S-f>', '<cmd>Telescope live_grep_args<cr>', { desc = 'Find Text in Files (Normal Mode)' })
 
--- map Ctrl + w to close Buffer/tab
+-- <C-w>c: close the current pane. Base of a tmux-style pane -> window ->
+-- session close sequence (later steps to be built on this). Overrides builtin
+-- CTRL-W c, a hard-coded :close (window.c do_window case 'c'). With other panes
+-- in the tab, :close removes just this pane. As the last pane of a tab while
+-- other tabs exist, :close takes the tab with it (builtin behavior). As the
+-- last pane of the last tab, builtin :close fails with E444 "Cannot close last
+-- window"; instead blank the pane with :enew so Neovim stays open. Floating
+-- windows don't count as panes, matching :close's own last_window() check.
+-- All modes (n/i/v/o/t/c; i covers Replace, v covers Select). Insert/Visual
+-- <C-w> (delete word) is deliberately sacrificed; both now wait out 'timeoutlen'.
+-- Insert/Replace/Terminal-input and Visual/Select are exited first so the
+-- surviving pane lands in Normal mode: :close alone leaves Select mode active
+-- in the survivor, and `:normal! <Esc>` inside a callback does not stick.
+-- Set via vim.keymap.set directly: utils/map appends " (x mode)" to desc
+-- cumulatively per mode, which would produce 6 growing descriptions.
+local pane_count = function()
+  local n = 0
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(win).relative == '' then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+local close_pane = function()
+  local m = vim.api.nvim_get_mode().mode
+  if m:find '^[vVsS]' then
+    vim.fn.feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'x')
+  elseif m:find '^[iRrt]' then
+    vim.cmd.stopinsert()
+  end
+  if pane_count() == 1 and #vim.api.nvim_list_tabpages() == 1 then
+    vim.cmd.enew()
+  else
+    vim.cmd.close()
+  end
+end
+
+vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, window_leader .. 'c', close_pane, { desc = 'Close pane', silent = true })
+
 -- map({ 'i', 'n' }, '<C-w>', closeTab, { desc = 'Close File', silent = true })
 -- map({ 'i', 'n' }, '<C-S-w>', ':bd!<cr>', { desc = 'Close File (forced)', silent = true })
-map({ 'i', 'n', 'v' }, '<C-A-q>', closeTab, { desc = 'Pane Close', silent = true })
-map({ 'i', 'n', 'v' }, '<C-q>', ':bd<cr>', { desc = 'Close File', silent = true })
-map({ 'i', 'n', 'v' }, '<C-q><C-q>', ':bd!<cr>', { desc = 'Close File', silent = true })
-map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q>', ':q<cr>', { desc = 'Close File', silent = true })
-map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q><C-q>', ':q!<cr>', { desc = 'Close File', silent = true })
-map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q><C-q>', ':q!<cr>', { desc = 'Close File', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-A-q>', closeTab, { desc = 'Pane Close', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-q>', ':bd<cr>', { desc = 'Close File', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-q><C-q>', ':bd!<cr>', { desc = 'Close File', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q>', ':q<cr>', { desc = 'Close File', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q><C-q>', ':q!<cr>', { desc = 'Close File', silent = true })
+-- map({ 'i', 'n', 'v' }, '<C-q><C-q><C-q><C-q>', ':q!<cr>', { desc = 'Close File', silent = true })
 
 -- New buffer. Was <C-t>, but <C-t> is now the tab-command leader (see "Tabs"
 -- block below). Moved under the window leader as <C-w>t. This intentionally
 -- overrides the default <C-w>t ("cursor to top-left window"), which was unused.
-map('n', '<C-w>t', '<cmd>enew<cr>', { desc = 'New Buffer', silent = true, noremap = true })
+map('n', window_leader .. 't', '<cmd>enew<cr>', { desc = 'New Buffer', silent = true, noremap = true })
 
 -- Save all and quit (Neovim only; contract in docs/quit-keybindings-handoff.md).
 -- `<leader>wq` writes every modified *named* normal file buffer (hidden,
@@ -224,8 +248,6 @@ map('n', '<C-w>t', '<cmd>enew<cr>', { desc = 'New Buffer', silent = true, norema
 -- timeout when no `q` follows — same prefix arrangement as `<leader>q`/`qq`.
 -- `<leader>q` (diagnostics location list) keeps no `nowait`: it still fires on
 -- its own after the normal timeout, while `qq` wins inside it.
-local window_leader = '<C-w>'
-
 local function modified_file_path(buf)
   if not vim.api.nvim_buf_is_valid(buf) then
     return nil
@@ -385,18 +407,12 @@ map({ 'n', 'i', 'v' }, '<X2Mouse>', '<cmd>BufSurfForward<cr>', { desc = 'Navigat
 map({ 'n', 'v' }, '<leader>n', ':enew<cr>', { desc = 'Blank new file', silent = true, noremap = true })
 -- Tab commands. Prefix is <C-t> (was <leader>t). <C-t> used to be "new buffer"
 -- above; that action moved to <C-w>t.
-map({ 'n', 'v' }, '<C-t>t', ':tab split<cr>', { desc = 'New Tab', silent = true, noremap = true })
-map({ 'n', 'v' }, '<C-t>c', ':tabclose<cr>', { desc = 'Close tab', silent = true, noremap = true })
-map({ 'n', 'v' }, '<C-t>l', ':tabnext<cr>', { desc = 'Next tab', silent = true, noremap = true })
-map({ 'n', 'v' }, '<C-t>h', ':tabprevious<cr>', { desc = 'Previous tab', silent = true, noremap = true })
--- map({ 'n', 'v' }, '<leader><Tab>', ':tabnext<cr>', { desc = 'Next tab', silent = true, noremap = true })
--- map({ 'n', 'v' }, '<leader><S-Tab>', ':tabprevious<cr>', { desc = 'Previous tab', silent = true, noremap = true })
+map({ 'n', 'v' }, tab_leader .. 't', ':tab split<cr>', { desc = 'New Tab', silent = true, noremap = true })
+map({ 'n', 'v' }, tab_leader .. 'c', ':tabclose<cr>', { desc = 'Close tab', silent = true, noremap = true })
+map({ 'n', 'v' }, tab_leader .. 'l', ':tabnext<cr>', { desc = 'Next tab', silent = true, noremap = true })
+map({ 'n', 'v' }, tab_leader .. 'h', ':tabprevious<cr>', { desc = 'Previous tab', silent = true, noremap = true })
 map({ 'n', 'v' }, '<leader>l', '<cmd>tabnext<cr>', { desc = 'Switch to next tab' })
 map({ 'n', 'v' }, '<leader>h', '<cmd>tabprevious<cr>', { desc = 'Switch to previous tab' })
-
--- Rest
-map({ 'n', 'v' }, '<leader>rr', ':Rest run<cr>', { desc = 'Rest Run', silent = true, noremap = true })
-map({ 'n', 'v' }, '<leader>re', ':Telescope rest select_env<cr>', { desc = 'Rest Run', silent = true, noremap = true })
 
 -- String escape/unescape toggle (replaces the old escape.nvim that errored).
 -- <leader>es toggles the current line / selection between {"a":"b"} and {\"a\":\"b\"}.
@@ -433,8 +449,8 @@ local makeScroll = function(direction)
   local axis = (direction == 'h' or direction == 'l') and 'h' or 'v'
 
   return function()
-    print(vim.opt.scroll:get())
-    print(vim.opt.sidescroll:get())
+    -- print(vim.opt.scroll:get())
+    -- print(vim.opt.sidescroll:get())
 
     local scroll = axis == 'v' and vim.opt.scroll:get() or vim.opt.sidescroll:get() or 1
     vim.api.nvim_feedkeys(scroll .. direction, 'n', true)

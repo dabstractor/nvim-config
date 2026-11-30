@@ -22,6 +22,8 @@ local function line()
   return vim.api.nvim_win_get_cursor(0)[1]
 end
 
+local window_leader = vim.g.window_leader
+
 vim.o.lines = 50
 vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.tbl_map(tostring, vim.fn.range(1, 100)))
 vim.cmd.split()
@@ -30,7 +32,7 @@ vim.api.nvim_win_set_cursor(0, { 30, 0 })
 vim.opt_local.scroll = 3
 
 local start_height = height()
-send '<C-w><ScrollWheelDown>'
+send((window_leader .. '<ScrollWheelDown>'))
 assert(height() == start_height + 2 and line() == 30, 'prefixed wheel must resize')
 advance(1499)
 send '<ScrollWheelDown>'
@@ -47,7 +49,7 @@ assert(height() == start_height + 6 and line() == 32 + scroll, 'expired arrows m
 
 vim.fn.setreg('/', '32')
 vim.v.hlsearch = 1
-send '<C-w><Up>'
+send((window_leader .. '<Up>'))
 assert(height() == start_height + 4, 'prefixed arrow must start a new sequence')
 send '<Esc>'
 assert(vim.v.hlsearch == 1, 'first Esc during resize must just cancel resize')
@@ -58,39 +60,39 @@ send '<Esc>'
 assert(vim.v.hlsearch == 0, 'Esc outside resize must clear search highlighting')
 
 vim.v.hlsearch = 1
-send '<C-w><ScrollWheelUp>'
+send((window_leader .. '<ScrollWheelUp>'))
 advance(1500)
 send '<Esc>'
 assert(vim.v.hlsearch == 0, 'first Esc after reaching the deadline must clear search highlighting')
 
 -- A failed vertical resize should scroll immediately and leave repeat off.
-send '<C-w><ScrollWheelDown>'
+send((window_leader .. '<ScrollWheelDown>'))
 vim.cmd.only()
-vim.opt_local.scroll = 3
+-- vim.opt_local.scroll = 3
 vim.api.nvim_win_set_cursor(0, { 30, 0 })
 local single_height = height()
 send '<ScrollWheelDown>'
 assert(height() == single_height and line() == 33, 'wheel must scroll if an active resize loses its vertical neighbor')
 send '<ScrollWheelDown>'
 assert(height() == single_height and line() == 36, 'failed repeat must release the wheel immediately')
-send '<C-w><ScrollWheelUp>'
+send((window_leader .. '<ScrollWheelUp>'))
 assert(height() == single_height and line() == 33, 'impossible prefixed growth must scroll instead')
-send '<C-w><ScrollWheelDown>'
+send((window_leader .. '<ScrollWheelDown>'))
 assert(height() == single_height and line() == 36, 'impossible prefixed shrink must scroll instead')
-send '<C-w><Down>'
+send((window_leader .. '<Down>'))
 assert(height() == single_height and line() == 37, 'impossible prefixed arrow must do its normal motion')
 
 vim.cmd.vsplit()
 vim.cmd.wincmd 'h'
 vim.opt_local.scroll = 3
 local side_height, side_line = height(), line()
-send '<C-w><ScrollWheelDown>'
+send((window_leader .. '<ScrollWheelDown>'))
 assert(height() == side_height and line() == side_line + 3, 'a side-by-side split is not a vertical resize neighbor')
 vim.api.nvim_set_current_line(string.rep('x', 100))
 vim.api.nvim_win_set_cursor(0, { line(), 0 })
 vim.opt_local.sidescroll = 3
 local width = vim.api.nvim_win_get_width(0)
-send '<C-w><ScrollWheelRight>'
+send((window_leader .. '<ScrollWheelRight>'))
 assert(vim.api.nvim_win_get_width(0) == width + 2, 'prefixed horizontal wheel must resize')
 advance(1500)
 send '<ScrollWheelRight>'
