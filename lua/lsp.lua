@@ -89,7 +89,7 @@ return { -- LSP Configuration & Plugins
         settings = {
           Lua = {
             completion = { callSnippet = 'Replace' },
-            diagnostics = { disable = { 'missing-fields' } },
+            diagnostics = { disable = { 'missing-fields' }, globals = { 'vim' } },
           },
         },
       },
