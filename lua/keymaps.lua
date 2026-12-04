@@ -7,21 +7,15 @@ require 'concessions'
 local tab_leader = vim.g.tab_leader
 local window_leader = vim.g.window_leader
 
--- Store a monotonic deadline, not temporary mappings that need a timer to
--- restore them. Even input processed before scheduled callbacks sees expiry.
-local RESIZE_REPEAT_NS = 800 * 1000 * 1000
-local resize_until = 0
-
-local function resize_active()
-  return vim.uv.hrtime() < resize_until
-end
+local panes = require 'utils.panes' -- pane ops: close ladder actions, resize helpers
+local scroll = require 'utils.scroll' -- encoder/wheel layers; owns the resize tail timer
 
 -- Esc cancels a live resize sequence; otherwise keep its normal behavior.
 vim.opt.hlsearch = true
 
 map('n', '<Esc>', function()
-  if resize_active() then
-    resize_until = 0
+  if scroll.active() then
+    scroll.cancel()
   else
     vim.cmd.nohlsearch()
   end
@@ -105,65 +99,27 @@ end, { desc = 'Pane open to the right (current file)', silent = true })
 map({ 'n', 'i' }, '<C-A-j>', ':new<cr>', { desc = 'Pane open below', silent = true })
 map({ 'n', 'i' }, '<C-A-k>', ':split<cr>', { desc = 'Pane open below', silent = true })
 
--- A window with no vertical neighbors (nothing directly above or below it)
--- has nowhere to donate height: `:resize -2` would shrink it and strand dead
--- rows above the command-line area. Guard height shrinks against that; height
--- growth and all width resizes stay unguarded.
-local function has_vertical_neighbor()
-  local current_win = vim.fn.winnr()
-  return vim.fn.winnr 'j' ~= current_win or vim.fn.winnr 'k' ~= current_win
-end
-
--- Resize the current window's height by `amount` rows (negative = shrink),
--- refusing to shrink when no vertical neighbor can absorb the freed rows.
-local function resize_vertical(amount)
-  if amount < 0 and not has_vertical_neighbor() then
-    return
-  end
-  vim.cmd('resize ' .. (amount > 0 and '+' or '') .. amount)
-end
-
--- Window tile resizing
+-- Window tile resizing (the guarded/smart resize helpers live in utils.panes)
 map({ 'n', 'i' }, '<C-S-A-h>', ':vertical resize -2<cr>', { desc = 'Resize vertical pane down', silent = true })
 map({ 'n', 'i' }, '<C-S-A-j>', function()
-  resize_vertical(-2)
+  panes.resize_vertical(-2)
 end, { desc = 'Resize horizontal pane down', silent = true })
 map({ 'n', 'i' }, '<C-S-A-k>', ':resize +2<cr>', { desc = 'Resize horizontal pane up', silent = true })
 map({ 'n', 'i' }, '<C-S-A-l>', ':vertical resize +2<cr>', { desc = 'Resize vertical pane up', silent = true })
 
--- Smart resize functions that detect edge windows and reverse behavior
-local function smart_resize_horizontal(direction)
-  return function()
-    local current_win = vim.fn.winnr()
-    local rightmost_win = vim.fn.winnr 'l'
-    local is_rightmost = current_win == rightmost_win
-
-    if is_rightmost then
-      -- Reverse direction for rightmost window
-      vim.cmd('vertical resize ' .. (direction > 0 and '-2' or '+2'))
-    else
-      vim.cmd('vertical resize ' .. (direction > 0 and '+2' or '-2'))
-    end
-  end
-end
-
-local function smart_resize_vertical(direction)
-  return function()
-    local current_win = vim.fn.winnr()
-    local bottommost_win = vim.fn.winnr 'j'
-    local is_bottommost = current_win == bottommost_win
-
-    -- Reverse direction for bottommost window (same mapping as before), then
-    -- run the guarded height resize — the guard only bites effective shrinks.
-    local sign = (direction > 0) ~= is_bottommost and 1 or -1
-    resize_vertical(sign * 2)
-  end
-end
-
-map({ 'n', 'i' }, '<C-A-ScrollWheelUp>', smart_resize_horizontal(-1), { desc = 'Resize vertical pane left', silent = true })
-map({ 'n', 'i' }, '<C-A-ScrollWheelDown>', smart_resize_horizontal(1), { desc = 'Resize vertical pane right', silent = true })
-map({ 'n', 'i' }, '<C-A-S-ScrollWheelDown>', smart_resize_vertical(1), { desc = 'Resize horizontal pane up', silent = true })
-map({ 'n', 'i' }, '<C-A-S-ScrollWheelUp>', smart_resize_vertical(-1), { desc = 'Resize horizontal pane down', silent = true })
+-- <C-A-(S-)wheel> resize with a fixed step of 2; the configurable step is in utils.scroll
+map({ 'n', 'i' }, '<C-A-ScrollWheelUp>', function()
+  panes.smart_resize_horizontal(-1, 2)
+end, { desc = 'Resize vertical pane left', silent = true })
+map({ 'n', 'i' }, '<C-A-ScrollWheelDown>', function()
+  panes.smart_resize_horizontal(1, 2)
+end, { desc = 'Resize vertical pane right', silent = true })
+map({ 'n', 'i' }, '<C-A-S-ScrollWheelDown>', function()
+  panes.smart_resize_vertical(1, 2)
+end, { desc = 'Resize horizontal pane up', silent = true })
+map({ 'n', 'i' }, '<C-A-S-ScrollWheelUp>', function()
+  panes.smart_resize_vertical(-1, 2)
+end, { desc = 'Resize horizontal pane down', silent = true })
 
 -- Custom mappings
 
@@ -178,46 +134,33 @@ map({ 'n', 'i' }, '<C-s>', ':w<CR>', { desc = 'Save File', silent = true, norema
 -- map Ctrl+F to telescope live_grep_args (live grep with args)
 map({ 'n', 'i' }, '<C-S-f>', '<cmd>Telescope live_grep_args<cr>', { desc = 'Find Text in Files (Normal Mode)' })
 
--- <C-w>c: close the current pane. Base of a tmux-style pane -> window ->
--- session close sequence (later steps to be built on this). Overrides builtin
--- CTRL-W c, a hard-coded :close (window.c do_window case 'c'). With other panes
--- in the tab, :close removes just this pane. As the last pane of a tab while
--- other tabs exist, :close takes the tab with it (builtin behavior). As the
--- last pane of the last tab, builtin :close fails with E444 "Cannot close last
--- window"; instead blank the pane with :enew so Neovim stays open. Floating
--- windows don't count as panes, matching :close's own last_window() check.
+-- ── Close ladder: one key, escalating by modifier, under the window leader ──
+-- Same key row-for-row in tmux (prefix C-Space) and Hyprland (window-leader
+-- mode); the cross-environment table is docs/keymap-standard.md.
+-- Design rule for a Ctrl-based leader: holding Ctrl a beat too long turns `c`
+-- into `<C-c>`, so that slot must be non-destructive. `C` (Shift) is safe as
+-- the destructive step: Ctrl+Shift+c is its own key under extended keys and
+-- collapses to `<C-c>`, never to `C`, without them.
 -- All modes (n/i/v/o/t/c; i covers Replace, v covers Select). Insert/Visual
--- <C-w> (delete word) is deliberately sacrificed; both now wait out 'timeoutlen'.
--- Insert/Replace/Terminal-input and Visual/Select are exited first so the
--- surviving pane lands in Normal mode: :close alone leaves Select mode active
--- in the survivor, and `:normal! <Esc>` inside a callback does not stick.
+-- <C-w> (delete word) is deliberately sacrificed; both wait out 'timeoutlen'.
 -- Set via vim.keymap.set directly: utils/map appends " (x mode)" to desc
 -- cumulatively per mode, which would produce 6 growing descriptions.
-local pane_count = function()
-  local n = 0
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    if vim.api.nvim_win_get_config(win).relative == '' then
-      n = n + 1
-    end
-  end
-  return n
+local CLOSE_MODES = { 'n', 'i', 'v', 'o', 't', 'c' }
+local close_ladder = {
+  { 'c', panes.close, 'Close pane (keep buffer)' },
+  { 'C', panes.wipe, 'Close pane and wipe its buffer' },
+  { '<C-c>', panes.only, 'Close other panes (keep buffers)' },
+  { '<A-c>', panes.close_tab, 'Close tab (keep buffers)' },
+  { '<C-S-c>', panes.wipe_others, 'Close other panes and wipe their buffers' },
+  -- free slots: '<C-A-c>', '<A-C>' (Alt+Shift+c), '<C-S-A-c>'
+}
+for _, row in ipairs(close_ladder) do
+  local key, action, desc = row[1], row[2], row[3]
+  vim.keymap.set(CLOSE_MODES, window_leader .. key, function()
+    panes.to_normal_mode()
+    action()
+  end, { desc = desc, silent = true })
 end
-
-local close_pane = function()
-  local m = vim.api.nvim_get_mode().mode
-  if m:find '^[vVsS]' then
-    vim.fn.feedkeys(vim.api.nvim_replace_termcodes('<Esc>', true, false, true), 'x')
-  elseif m:find '^[iRrt]' then
-    vim.cmd.stopinsert()
-  end
-  if pane_count() == 1 and #vim.api.nvim_list_tabpages() == 1 then
-    vim.cmd.enew()
-  else
-    vim.cmd.close()
-  end
-end
-
-vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, window_leader .. 'c', close_pane, { desc = 'Close pane', silent = true })
 
 -- map({ 'i', 'n' }, '<C-w>', closeTab, { desc = 'Close File', silent = true })
 -- map({ 'i', 'n' }, '<C-S-w>', ':bd!<cr>', { desc = 'Close File (forced)', silent = true })
@@ -232,6 +175,33 @@ vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, window_leader .. 'c', close_pan
 -- block below). Moved under the window leader as <C-w>t. This intentionally
 -- overrides the default <C-w>t ("cursor to top-left window"), which was unused.
 map('n', window_leader .. 't', '<cmd>enew<cr>', { desc = 'New Buffer', silent = true, noremap = true })
+
+-- <C-w>h/j/k/l (n and t): move inside nvim; at a border, hand off to tmux, which
+-- moves to the adjacent pane or (tmux-native) wraps to the opposite side when
+-- the pane is at the screen edge. Outside tmux: native <C-w> chords.
+-- In tmux the C-Space leader sends C-w to nvim panes, so the same thumb-key
+-- motion (C-Space+h/j/k/l) works here and in shell panes (prefix+h/j/k/l).
+-- Deliberately ONLY the <C-w> chords: <C-h/j/k/l> above are left untouched.
+-- A second key slower than 'timeoutlen' falls back to the native <C-w> cmd.
+do
+  local tmux_nav = require('utils.tmux_nav')
+  local descs = { h = 'left', j = 'down', k = 'up', l = 'right' }
+  for dir, word in pairs(descs) do
+    vim.keymap.set({ 'n', 't' }, '<C-w>' .. dir, function()
+      tmux_nav.navigate(dir)
+    end, { silent = true, desc = 'Window ' .. word .. ' or tmux pane' })
+  end
+  -- Escape hatch: a FAST double press of the leader (C-Space, C-Space ->
+  -- <C-w><C-w>, inside 'timeoutlen') puts the tmux client into its prefix
+  -- table, so any tmux chord works from inside nvim. Costs nvim's builtin
+  -- <C-w><C-w> (next window) inside tmux; a slow double press is still the
+  -- builtin. Outside tmux this mapping does not exist.
+  if tmux_nav.in_tmux() then
+    vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, '<C-w><C-w>', function()
+      tmux_nav.tmux_prefix()
+    end, { silent = true, desc = 'tmux prefix (double leader)' })
+  end
+end
 
 -- Save all and quit (Neovim only; contract in docs/quit-keybindings-handoff.md).
 -- `<leader>wq` writes every modified *named* normal file buffer (hidden,
@@ -445,108 +415,20 @@ map('n', 'gV', '`[v`]', { desc = 'Resume last selection' })
 map('n', '<C-S-y>', 'y^', { desc = 'Yank to beginning of line' })
 map('n', 'Y', 'y$', { desc = 'Yank to end of line' })
 
-local makeScroll = function(direction)
-  local axis = (direction == 'h' or direction == 'l') and 'h' or 'v'
-
-  return function()
-    -- print(vim.opt.scroll:get())
-    -- print(vim.opt.sidescroll:get())
-
-    local scroll = axis == 'v' and vim.opt.scroll:get() or vim.opt.sidescroll:get() or 1
-    vim.api.nvim_feedkeys(scroll .. direction, 'n', true)
-  end
-end
-
-local makeInsertScroll = function(direction)
-  local scrollFn = makeScroll(direction)
-
-  return function()
-    vim.cmd 'stopinsert'
-    scrollFn()
-    vim.api.nvim_feedkeys('i', 'n', true)
-  end
-end
+-- Encoder / wheel scroll and resize layers (bare, S-, C-, C-S-; leader + tick
+-- and tail-repeat resize). Spec and bindings live in utils/scroll.lua.
+scroll.setup(window_leader)
 
 -- diffview
 map({ 'n', 'i', 'v' }, '<leader>dv', '<cmd>DiffviewOpen<cr>', { desc = 'DiffViewToggle', noremap = true, silent = true })
 
--- <C-w> + wheel/arrow starts a resize sequence. Unprefixed wheel/arrow
--- events resize only within 1.5 seconds of the last resize input.
-for _, binding in ipairs {
-  { 'Left', 'h', smart_resize_horizontal(-1), 'narrower' },
-  { 'Right', 'l', smart_resize_horizontal(1), 'wider' },
-  { 'Up', 'k', smart_resize_vertical(-1), 'shorter' },
-  { 'Down', 'j', smart_resize_vertical(1), 'taller' },
-} do
-  local direction, motion, resize, size = unpack(binding)
-  local arrow = '<' .. direction .. '>'
-  local wheel = '<ScrollWheel' .. direction .. '>'
-  local plug = '<Plug>(PaneResize' .. direction .. ')'
-  local resize_desc = 'Resize pane ' .. size
-  local scroll_desc = 'Scroll ' .. direction:lower()
-  local scroll = makeScroll(motion)
-  local vertical = direction == 'Up' or direction == 'Down'
-
-  local function check_resize_target()
-    -- With no pane above or below, cancel repeat and use this very input
-    -- as a normal scroll or arrow motion instead of swallowing it.
-    if vertical and not has_vertical_neighbor() then
-      resize_until = 0
-      return false
-    end
-    return true
-  end
-
-  local function resize_and_repeat()
-    resize()
-    resize_until = vim.uv.hrtime() + RESIZE_REPEAT_NS
-  end
-
-  local function resize_or_scroll()
-    if check_resize_target() then
-      resize_and_repeat()
-    else
-      scroll()
-    end
-  end
-
-  map('n', window_leader .. wheel, resize_or_scroll, { desc = resize_desc, silent = true })
-  map('n', plug, resize_and_repeat, { desc = resize_desc, silent = true })
-  -- Return the native arrow when not resizing, preserving counts and motions.
-  -- The <Plug> runs after the expression, outside Neovim's textlock.
-  map('n', window_leader .. arrow, function()
-    return check_resize_target() and plug or arrow
-  end, { desc = resize_desc, expr = true, silent = true })
-  map('n', arrow, function()
-    return resize_active() and check_resize_target() and plug or arrow
-  end, { expr = true, silent = true })
-
-  -- Ordinary wheel input still scrolls the focused pane, not the hovered one.
-  map('n', wheel, function()
-    if resize_active() then
-      resize_or_scroll()
-    else
-      scroll()
-    end
-  end, { desc = scroll_desc })
-  map('v', wheel, scroll, { desc = scroll_desc })
-  map('i', wheel, makeInsertScroll(motion), { desc = scroll_desc, silent = true })
-end
-
-map({ 'n', 'i', 'v' }, '<S-ScrollWheelUp>', function()
-  vim.api.nvim_feedkeys(math.floor(tonumber(vim.opt.lines:get()) / 2) .. 'k', 'mx', false)
-end, { desc = 'Scroll up half a page', silent = true })
-map({ 'n', 'i', 'v' }, '<S-ScrollWheelDown>', function()
-  vim.api.nvim_feedkeys(math.floor(tonumber(vim.opt.lines:get()) / 2) .. 'j', 'mx', false)
-end, { desc = 'Scroll down half a page', silent = true })
-map({ 'n', 'i', 'v' }, '<C-ScrollWheelUp>', '{', { desc = 'Scroll up to whitespace', silent = true })
-map({ 'n', 'i', 'v' }, '<C-ScrollWheelDown>', '}', { desc = 'Scroll down to whitespace', silent = true })
 map({ 'n', 'i', 'v' }, '<Mouse4>', '<cmd>BufSurfBack<cr>', { desc = 'Navigate back', silent = true })
 map({ 'n', 'i', 'v' }, '<Mouse5>', '<cmd>BufSurfForward<cr>', { desc = 'Navigate forward', silent = true })
 
 -- Add normal paste back into command mode:
 map('c', '<C-S-V>', '<C-R>*', { desc = 'Paste from clipboard' })
 
+-- map({ 'n', 'v' }, '<leader>fi', '*"/si([ \'?.1)/ 1\1}}')
 -- (The global <leader>ds "clear trailing whitespace" binding was removed: it had
 -- no desc and collided with the LSP <leader>ds "Document Symbols" mapping. The
 -- LSP binding is kept, so <leader>ds = Document Symbols in LSP buffers.)

@@ -42,6 +42,13 @@ return { -- Collection of various small independent plugins/modules
       return (s == nil) and '' or s
     end
 
+    local function check_macro_recording()
+      if vim.fn.reg_recording() ~= '' then
+        return 'Recording @' .. vim.fn.reg_recording()
+      else
+        return ''
+      end
+    end
     -- set use_icons to true if you have a Nerd Font
     -- Custom `active` = mini.nvim default (H.default_content_active in
     -- lua/mini/statusline.lua) with a stagecoach group spliced into the left
@@ -60,8 +67,17 @@ return { -- Collection of various small independent plugins/modules
           local fileinfo = statusline.section_fileinfo { trunc_width = 120 }
           local location = statusline.section_location { trunc_width = 75 }
           local search = statusline.section_searchcount { trunc_width = 75 }
+          -- voice-typing: "" when idle; "🎤 Listening" (Starting/Finishing) while dictating.
+          -- The plugin redraws the statusline on every phase change. Missing plugin -> "".
+          local voice_label, voice_hl = '', 'Normal'
+          local ok_voice, vt = pcall(require, 'voice_typing.statusline')
+          if ok_voice then
+            voice_label = vt.render() or ''
+            voice_hl = ({ starting = 'VoiceTypingStarting', listening = 'VoiceTypingListening', finishing = 'VoiceTypingFinishing' })[vt.default().phase] or 'Normal'
+          end
           return statusline.combine_groups {
             { hl = mode_hl, strings = { mode } },
+            { hl = voice_hl, strings = { voice_label } },
             { hl = 'MiniStatuslineDevinfo', strings = { git, diff, diagnostics, lsp } },
             { hl = 'MiniStatuslineDevinfo', strings = { stagecoach_segment() } },
             '%<', -- Mark general truncate point

@@ -34,6 +34,13 @@ return {
   },
 
   {
+    'NotAShelf/direnv.nvim',
+    config = function()
+      require('direnv').setup {}
+    end,
+  },
+
+  {
     'ibhagwan/fzf-lua',
     -- optional for icon support
     dependencies = { 'nvim-tree/nvim-web-devicons' },
@@ -41,6 +48,16 @@ return {
       -- calling `setup` is optional for customization
       require('fzf-lua').setup {}
     end,
+  },
+
+  {
+    'yarospace/lua-console.nvim',
+    lazy = true,
+    keys = {
+      { '`', desc = 'Lua-console - toggle' },
+      { '<Leader>`', desc = 'Lua-console - attach to buffer' },
+    },
+    opts = {},
   },
 
   {
@@ -62,67 +79,15 @@ return {
           includeInlayParameterNameHintsWhenArgumentMatchesName = false,
           includeInlayFunctionLikeReturnTypeHints = true,
           includeInlayFunctionDeclarationTypeHints = true,
-          includeInlayPropertyDeclarationTypeHints = true,
-          includeInlayVariableTypeHints = true,
-          includeInlayEnumMemberValueHints = true,
+          -- includeInlayPropertyDeclarationTypeHints = true,
+          -- includeInlayVariableTypeHints = true,
+          -- includeInlayEnumMemberValueHints = true,
         },
       },
     },
+    q,
   },
 
-  {
-    'folke/noice.nvim',
-    config = function(_, opts)
-      if not vim.g.neovide then
-        require('noice').setup(opts)
-        return
-      end
-
-      local timer = vim.uv.new_timer()
-
-      if not timer then
-        return
-      end
-
-      timer:start(
-        0,
-        20,
-        vim.schedule_wrap(function()
-          for _, ui in ipairs(vim.api.nvim_list_uis()) do
-            if ui.ext_cmdline or ui.ext_messages then
-              return
-            end
-          end
-
-          vim.print(vim.inspect(timer))
-
-          if not timer then
-            return
-          end
-
-          timer:close()
-
-          require('noice').setup(opts)
-        end)
-      )
-    end,
-  },
-  --   {
-  --     'folke/noice.nvim',
-  --     event = 'VimEnter',
-  --     config = function(_, opts)
-  --       if vim.g.neovide then
-  --         vim.defer_fn(function()
-  --           require('noice').setup(opts)
-  --         end, 200)
-  --       else
-  --         require('noice').setup(opts)
-  --       end
-  --     end,
-  --     dependencies = {
-  --       'MunifTanjim/nui.nvim',
-  --     },
-  --   },
   {
     'folke/trouble.nvim',
     dependencies = { 'nvim-tree/nvim-web-devicons' },
@@ -144,6 +109,8 @@ return {
   'folke/twilight.nvim',
 
   'folke/snacks.nvim',
+
+  'rafcamlet/nvim-luapad',
 
   'Mohammed-Taher/AdvancedNewFile.nvim',
 
