@@ -22,10 +22,13 @@ vim.opt.number = true
 vim.opt.relativenumber = true
 
 -- Enable mouse mode, can be useful for resizing splits for example!
-vim.opt.mouse = 'a'
+--  or it can totaly ass fuck you super awesome rotary encoder configuration
+--  and send your scroll keys to whichever fucking pane your mouse happens
+--  to be hovering at the time. MOUSE BAD.
+-- vim.opt.mouse = 'a'
 
 -- Don't show the mode, since it's already in the status line
-vim.opt.showmode = false
+vim.opt.showmode = true
 
 -- Enable break indent
 vim.opt.breakindent = true
@@ -117,10 +120,10 @@ vim.g.incline_config = {
   },
 }
 
--- vim.g.scroll_distance_ratio = 0.0
--- vim.g.sidescroll_distance_ratio = 0.05
-vim.opt.scroll = 2
-vim.opt.sidescroll = 2
+vim.g.scroll_distance_ratio = 0.1
+vim.g.sidescroll_distance_ratio = 0.1
+vim.opt.scroll = 1
+vim.opt.sidescroll = 1
 
 -- GUI font and Neovide appearance (merged from the former lua/user/font.lua)
 -- format: '<Font Name>:h<size>(:<style flags>)'
