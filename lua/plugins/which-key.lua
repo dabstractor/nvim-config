@@ -19,7 +19,6 @@ return { -- Useful plugin to show you pending keybinds.
       { '<leader>o', group = 'Open' },
       { '<leader>r', group = 'Replace' },
       { '<leader>s', group = 'Search' },
-      { '<C-t>', group = 'Tabs' },
       { '<leader>w', group = 'Workspace' },
 
       -- NOTE: <leader>h and <leader>l are intentionally NOT declared as groups.
@@ -30,6 +29,7 @@ return { -- Useful plugin to show you pending keybinds.
 
       -- non-leader prefix groups
       { 'g', group = 'Goto' },
+      { '<C-t>', group = 'Tabs' },
       { '<C-w>', group = 'Window' },
       { '[', group = 'Prev' },
       { ']', group = 'Next' },

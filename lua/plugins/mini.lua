@@ -67,6 +67,8 @@ return { -- Collection of various small independent plugins/modules
             '%<', -- Mark general truncate point
             { hl = 'MiniStatuslineFilename', strings = { filename } },
             '%=', -- End left alignment
+            -- Highlight Noice status (macros/pending keys) with DiagnosticWarn or custom group
+            { hl = 'DiagnosticWarn', strings = { noice_info } },
             { hl = 'MiniStatuslineFileinfo', strings = { fileinfo } },
             { hl = mode_hl, strings = { search, location } },
           }

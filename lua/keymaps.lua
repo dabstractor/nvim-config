@@ -510,11 +510,11 @@ for _, binding in ipairs {
     end
   end
 
-  map('n', '<C-w>' .. wheel, resize_or_scroll, { desc = resize_desc, silent = true })
+  map('n', window_leader .. wheel, resize_or_scroll, { desc = resize_desc, silent = true })
   map('n', plug, resize_and_repeat, { desc = resize_desc, silent = true })
   -- Return the native arrow when not resizing, preserving counts and motions.
   -- The <Plug> runs after the expression, outside Neovim's textlock.
-  map('n', '<C-w>' .. arrow, function()
+  map('n', window_leader .. arrow, function()
     return check_resize_target() and plug or arrow
   end, { desc = resize_desc, expr = true, silent = true })
   map('n', arrow, function()

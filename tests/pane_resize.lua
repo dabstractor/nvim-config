@@ -68,7 +68,7 @@ assert(vim.v.hlsearch == 0, 'first Esc after reaching the deadline must clear se
 -- A failed vertical resize should scroll immediately and leave repeat off.
 send((window_leader .. '<ScrollWheelDown>'))
 vim.cmd.only()
--- vim.opt_local.scroll = 3
+vim.opt_local.scroll = 3
 vim.api.nvim_win_set_cursor(0, { 30, 0 })
 local single_height = height()
 send '<ScrollWheelDown>'
