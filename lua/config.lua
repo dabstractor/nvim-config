@@ -122,7 +122,7 @@ vim.g.incline_config = {
 
 vim.g.scroll_distance_ratio = 0.1
 vim.g.sidescroll_distance_ratio = 0.1
-vim.opt.scroll = 1
+vim.opt.scroll = 3
 vim.opt.sidescroll = 1
 
 -- GUI font and Neovide appearance (merged from the former lua/user/font.lua)
