@@ -323,6 +323,13 @@ map('n', '~', ':cd ~/', { noremap = true, desc = 'Open Home Directory' })
 -- map ! to run shell command
 map('n', '!', ':! ', { noremap = true, desc = 'Run shell command' })
 
+-- !! to run shell command and output back to terminal
+map('n', '!!', ':r! ', { noremap = true, desc = 'Run shell command' })
+map('n', '!c', ':r! cat ', { noremap = true, desc = 'Run shell command' })
+map('n', '!e', ':r! echo ', { noremap = true, desc = 'Run shell command' })
+-- capture input
+map('v', '!!', '"zy:r! <C-r>z', { noremap = true, desc = 'Run shell command' })
+
 -- map Ctrl+! to run shell command with output to buffer
 map('n', '<C-1>', ':r! ', { noremap = true, desc = 'Run shell command output to buffer' })
 
