@@ -43,15 +43,7 @@ return {
     end,
   },
 
-  {
-    'yarospace/lua-console.nvim',
-    lazy = true,
-    keys = {
-      { '`', desc = 'Lua-console - toggle' },
-      { '<Leader>`', desc = 'Lua-console - attach to buffer' },
-    },
-    opts = {},
-  },
+  { 'rafcamlet/nvim-luapad', requires = 'antoinemadec/FixCursorHold.nvim' },
 
   {
     'pmizio/typescript-tools.nvim',
