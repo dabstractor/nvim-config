@@ -34,13 +34,6 @@ return {
   },
 
   {
-    'NotAShelf/direnv.nvim',
-    config = function()
-      require('direnv').setup {}
-    end,
-  },
-
-  {
     'ibhagwan/fzf-lua',
     -- optional for icon support
     dependencies = { 'nvim-tree/nvim-web-devicons' },
@@ -85,7 +78,6 @@ return {
         },
       },
     },
-    q,
   },
 
   {

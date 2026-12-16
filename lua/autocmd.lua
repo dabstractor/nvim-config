@@ -28,8 +28,9 @@ vim.api.nvim_create_autocmd('BufWritePost', {
     vim.system({ 'direnv', 'allow', args.file }, { text = true }, function()
       vim.schedule(function()
         -- With NotAShelf/direnv.nvim:
-        require('direnv').check_direnv()
+        -- require('direnv').check_direnv()
         -- Or with direnv.vim: vim.cmd("DirenvExport")
+        vim.fn.execute '! direnv .'
       end)
     end)
   end,
