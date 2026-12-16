@@ -20,6 +20,9 @@
 -- it ends Insert mode.
 
 local M = {}
+-- print(vim.opt.scroll:get())
+local scroll = vim.opt.scroll:get()
+print(scroll)
 
 M.spec = {
   -- Scroll layers, keyed by the modifier prefix of Neovim key notation.
@@ -87,7 +90,7 @@ function M.layer_keys(layer, axis, dir)
   else
     count = axis == 'v' and layer.lines or layer.cols
   end
-  local motion = axis == 'v' and (dir < 0 and 'k' or 'j') or (dir < 0 and 'h' or 'l')
+  local motion = axis == 'v' and scroll .. (dir < 0 and 'k' or 'j') or vim.opt.sidescroll:get() .. (dir < 0 and 'h' or 'l')
   return count .. motion
 end
 
@@ -95,7 +98,9 @@ end
 local function wheel_keys(axis, dir)
   local bare = M.spec.layers[1]
   local n = axis == 'v' and bare.lines or bare.cols
-  return n .. (axis == 'v' and (dir < 0 and '<C-y>' or '<C-e>') or (dir < 0 and 'zh' or 'zl'))
+  -- return n .. (axis == 'v' and (dir < 0 and '<C-y>' or '<C-e>') or (dir < 0 and 'zh' or 'zl'))
+  return (axis == 'v' and '2' .. (dir < 0 and 'k' or 'j') or (dir < 0 and 'h' or 'l'))
+  -- return
 end
 
 local function for_mode(keys)
