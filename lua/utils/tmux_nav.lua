@@ -43,13 +43,6 @@ function M.in_tmux()
   return cached_in_tmux
 end
 
--- Escape hatch: hand the attached client to tmux's prefix table, so every tmux
--- chord works from inside nvim. Bound to a fast double press of the leader
--- (<C-w><C-w>, i.e. C-Space twice) in keymaps.lua, inside tmux only.
-function M.tmux_prefix()
-  if not M.in_tmux() then return end
-  vim.fn.system({ 'tmux', '-S', tmux_socket(), 'switch-client', '-T', 'prefix', ';', 'refresh-client' })
-end
 function M.navigate(dir)
   local win = vim.api.nvim_get_current_win()
   vim.cmd('wincmd ' .. dir) -- h/j/k/l never wrap inside nvim: a no-op at the border
@@ -58,4 +51,23 @@ function M.navigate(dir)
   local pane = vim.env.TMUX_PANE
   vim.fn.system({ 'tmux', '-S', tmux_socket(), 'select-pane', '-t', pane, '-Z', M.dirs[dir] })
 end
+-- Leader double/triple taps are detected in tmux (see tmux.conf root binding):
+-- nvim cannot measure press timing because keys queue while it is busy. tmux
+-- needs one thing from nvim: "the leader chord has been completed" -- any key
+-- after the leader -- so a later leader press is a fresh press, not a "slow
+-- double". Reported asynchronously by clearing the pane's @leader_seen.
+if M.in_tmux() then
+  local leader = vim.fn.keytrans(vim.api.nvim_replace_termcodes('<C-w>', true, true, true)) -- '<C-W>'
+  local pending = false
+  vim.on_key(function(_, typed)
+    local t = vim.fn.keytrans(typed)
+    if t == leader then
+      pending = true
+    elseif t:sub(1, #leader) == leader or pending then
+      pending = false
+      vim.fn.jobstart({ 'tmux', '-S', tmux_socket(), 'set-option', '-p', '-t', vim.env.TMUX_PANE, '@leader_seen', '0' }, { detach = true })
+    end
+  end)
+end
+
 return M

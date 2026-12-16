@@ -184,22 +184,25 @@ map('n', window_leader .. 't', '<cmd>enew<cr>', { desc = 'New Buffer', silent = 
 -- Deliberately ONLY the <C-w> chords: <C-h/j/k/l> above are left untouched.
 -- A second key slower than 'timeoutlen' falls back to the native <C-w> cmd.
 do
-  local tmux_nav = require('utils.tmux_nav')
+  local tmux_nav = require 'utils.tmux_nav'
   local descs = { h = 'left', j = 'down', k = 'up', l = 'right' }
   for dir, word in pairs(descs) do
     vim.keymap.set({ 'n', 't' }, '<C-w>' .. dir, function()
       tmux_nav.navigate(dir)
     end, { silent = true, desc = 'Window ' .. word .. ' or tmux pane' })
   end
-  -- Escape hatch: a FAST double press of the leader (C-Space, C-Space ->
-  -- <C-w><C-w>, inside 'timeoutlen') puts the tmux client into its prefix
-  -- table, so any tmux chord works from inside nvim. Costs nvim's builtin
-  -- <C-w><C-w> (next window) inside tmux; a slow double press is still the
-  -- builtin. Outside tmux this mapping does not exist.
+  -- Leader double/triple taps are detected by tmux (tmux.conf root binding) and
+  -- need two things from nvim, inside tmux only:
+  --  * <C-w><Esc>: the "slow double" terminator -- closes nvim's pending leader
+  --    chord as a silent no-op before tmux takes over (natively CTRL-W+Esc is
+  --    just a bell, and 'belloff'=all). Free chord, not used by anything else.
+  --  * the chord-done notice in utils.tmux_nav.lua (clears tmux's @leader_seen).
+  -- Your <C-w><C-w> (telescope buffers) is untouched: a quick double tap (<=0.15s) sends
+  -- both C-w to nvim; a quick triple tap closes the picker (Esc) and bails to
+  -- tmux; a slow double tap (>=0.15s) bails to tmux. leader h / leader l are
+  -- plain, instant nvim chords as before.
   if tmux_nav.in_tmux() then
-    vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, '<C-w><C-w>', function()
-      tmux_nav.tmux_prefix()
-    end, { silent = true, desc = 'tmux prefix (double leader)' })
+    vim.keymap.set({ 'n', 'i', 'v', 'o', 't', 'c' }, '<C-w><Esc>', '<Nop>', { silent = true })
   end
 end
 
