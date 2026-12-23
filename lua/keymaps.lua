@@ -265,6 +265,7 @@ local function save_all_and_quit()
   vim.cmd 'qa!'
 end
 
+map('n', '<leader>ww', ':w!<CR>', { desc = 'Save current file' })
 map('n', '<leader>wq', save_all_and_quit, { desc = 'Save all named files and quit' })
 map('n', '<leader>qq', '<cmd>qa!<CR>', { desc = 'Quit all without saving' })
 map('n', window_leader .. 'wq', save_all_and_quit, { desc = 'Save all named files and quit' })

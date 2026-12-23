@@ -107,6 +107,19 @@ command('CopyRelativeFilePath', function()
   vim.fn.setreg('+', vim.fn.fnamemodify(vim.fn.expand '%', ':.'))
 end, { desc = 'Copy file path' })
 
+-- :CopyLineRange — copy a line range to the clipboard as ":first-last"
+-- (e.g. ":179-246"). Meant for visual mode: `'<`/`'>` are set before the
+-- command runs, so it is correct for v, V and <C-v> alike (blockwise reports
+-- the full span of lines the block covers) and always comes out top-line-first
+-- even when the selection was made upwards. Targets "+" explicitly because
+-- 'clipboard' is not set to unnamedplus (same as CopyFilePath above).
+command('CopyLineRange', function(opts)
+  vim.fn.setreg('+', (':%d-%d'):format(opts.line1, opts.line2))
+end, { range = true, desc = 'Copy line range as :start-end to clipboard' })
+
+-- <leader>yl — [Y]ank [L]ine range of the current selection.
+map('v', '<leader>yl', ':CopyLineRange<CR>', { silent = true, desc = '[Y]ank [L]ine range to clipboard' })
+
 -- uses relative path
 command('NewFile', function(ctx)
   vim.cmd('e %:p:h/' .. ctx.fargs[1])
