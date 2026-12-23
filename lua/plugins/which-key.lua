@@ -20,6 +20,7 @@ return { -- Useful plugin to show you pending keybinds.
       { '<leader>r', group = 'Replace' },
       { '<leader>s', group = 'Search' },
       { '<leader>w', group = 'Workspace' },
+      { '<leader>y', group = 'Yank' },
 
       -- NOTE: <leader>h and <leader>l are intentionally NOT declared as groups.
       -- They are immediate "switch to previous/next tab" mappings used often,

@@ -107,18 +107,36 @@ command('CopyRelativeFilePath', function()
   vim.fn.setreg('+', vim.fn.fnamemodify(vim.fn.expand '%', ':.'))
 end, { desc = 'Copy file path' })
 
--- :CopyLineRange — copy a line range to the clipboard as ":first-last"
--- (e.g. ":179-246"). Meant for visual mode: `'<`/`'>` are set before the
--- command runs, so it is correct for v, V and <C-v> alike (blockwise reports
--- the full span of lines the block covers) and always comes out top-line-first
--- even when the selection was made upwards. Targets "+" explicitly because
--- 'clipboard' is not set to unnamedplus (same as CopyFilePath above).
-command('CopyLineRange', function(opts)
-  vim.fn.setreg('+', (':%d-%d'):format(opts.line1, opts.line2))
-end, { range = true, desc = 'Copy line range as :start-end to clipboard' })
+-- Shared by the ranged copy commands: "first-last" for the command's range, or
+-- just "n" when the selection is a single line. Always top-line-first even when
+-- the selection was made upwards, and correct for v, V and <C-v> alike because
+-- `'<`/`'>` are set before the command runs (blockwise = the full span of lines).
+local function line_range(opts)
+  if opts.line1 == opts.line2 then
+    return tostring(opts.line1)
+  end
+  return ('%d-%d'):format(opts.line1, opts.line2)
+end
 
--- <leader>yl — [Y]ank [L]ine range of the current selection.
+-- :CopyLineRange — copy a line range to the clipboard as ":first-last" (e.g. ":179-246"),
+-- or just ":179" when it is a single line.
+command('CopyLineRange', function(opts)
+  vim.fn.setreg('+', ':' .. line_range(opts))
+end, { range = true, desc = 'Copy line range to clipboard as :start-end (single line: :n)' })
+
+-- :CopyFilePathLineRange — CopyFilePath and CopyLineRange combined: the absolute
+-- file path with the line range appended, e.g. "/abs/path/file.lua:179-246" or
+-- "/abs/path/file.lua:179" for a single line. An unnamed buffer has no path, so
+-- it degrades to the bare range.
+command('CopyFilePathLineRange', function(opts)
+  vim.fn.setreg('+', vim.fn.expand '%:p' .. ':' .. line_range(opts))
+end, { range = true, desc = 'Copy absolute file path with line range (single line: path:n)' })
+
+-- Both target "+" explicitly because 'clipboard' is not set to unnamedplus.
+-- <leader>yy — the primary one: [Y]ank file path + line range of the selection
+-- (double-tap y; easy to slam). <leader>yl — [Y]ank [L]ine range only.
 map('v', '<leader>yl', ':CopyLineRange<CR>', { silent = true, desc = '[Y]ank [L]ine range to clipboard' })
+map('v', '<leader>yy', ':CopyFilePathLineRange<CR>', { silent = true, desc = '[Y]ank file path + line range' })
 
 -- uses relative path
 command('NewFile', function(ctx)
