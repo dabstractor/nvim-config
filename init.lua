@@ -366,3 +366,4 @@ vim.o.exrc = true
 require 'keymaps'
 require 'commands'
 require 'neovide'
+require 'strata_vram'
