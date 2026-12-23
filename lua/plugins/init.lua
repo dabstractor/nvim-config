@@ -8,6 +8,43 @@ return {
   },
 
   {
+    'cursortab/cursortab.nvim',
+    -- version = "*", -- latest tagged release
+    lazy = false,
+    build = 'cd server && go build',
+    config = function()
+      -- Strata's key (apiKey of "strata-ghost" in ~/.pi/agent/models.json). The
+      -- server reads it from vim.env when it starts; export STRATA_API_KEY to override.
+      vim.env.STRATA_API_KEY = vim.env.STRATA_API_KEY or 'strata-local'
+
+      require('cursortab').setup {
+        provider = {
+          -- Qwen4-35B-A3B on Strata (192.168.1.221). Requests go to
+          -- url .. completion_path, i.e. /v1/completions.
+          type = 'fim', -- fill-in-the-middle, for Qwen models
+          url = 'http://192.168.1.221:31490',
+          model = 'qwen4-35b-a3b-ud-iq4_xs',
+          -- api_key_env = '',
+          -- Qwen FIM tokens; repo_name + file_sep add cross-file context.
+          fim_tokens = {
+            prefix = '<|fim_prefix|>',
+            suffix = '<|fim_suffix|>',
+            middle = '<|fim_middle|>',
+            repo_name = '<|repo_name|>',
+            file_sep = '<|file_sep|>',
+          },
+          -- The server is shared (Pi uses this model too), so requests can queue.
+          completion_timeout = 10000,
+        },
+        -- <Tab> accepts the shown completion or jumps to the shown cursor target,
+        -- <S-Tab> takes the next word or line. In insert mode those keys belong to
+        -- blink.cmp, which tries cursortab first (see blink.lua). Completions on
+        -- their own in insert mode only: normal-mode <Tab>/<S-Tab> switch buffers.
+        behavior = { enabled_modes = { 'insert' } },
+      }
+    end,
+  },
+  {
     'kdheepak/lazygit.nvim',
     cmd = {
       'LazyGit',

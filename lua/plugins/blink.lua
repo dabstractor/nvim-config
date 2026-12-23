@@ -1,3 +1,16 @@
+-- Run a minuet virtual-text action when a suggestion is on show. The action returns
+-- nothing, so report whether anything was visible (false continues the blink keymap chain).
+local function minuet_vt(action)
+  return function()
+    local vt = require('minuet.virtualtext')
+    if not vt.action.is_visible() then
+      return false
+    end
+    vt.action[action]()
+    return true
+  end
+end
+
 return {
   -- blink.cmp: fast (Rust-backed) completion. Replaces nvim-cmp + its source
   -- constellation. Loads at startup so lsp.lua can pull LSP capabilities from it.
@@ -24,16 +37,18 @@ return {
     fuzzy = { implementation = 'lua' },
     -- Keymaps mirror the old nvim-cmp behaviour:
     --   CR / C-l  -> accept (else fallback)
-    --   Tab       -> snippet expand/jump, else accept, else fallback
-    --   S-Tab     -> snippet jump back, else fallback
+    --   Tab       -> minuet virtual text accept, else snippet expand/jump, else accept, else fallback
+    --   S-Tab     -> minuet virtual text next line, else snippet jump back, else fallback
     --   C-j / C-k (+ scrollwheel) -> next / prev
     --   Esc       -> hide menu (else fallback)
     keymap = {
       preset = 'none',
       ['<CR>'] = { 'accept', 'fallback' },
       ['<C-l>'] = { 'accept', 'fallback' },
-      ['<Tab>'] = { 'snippet_forward', 'accept', 'fallback' },
-      ['<S-Tab>'] = { 'snippet_backward', 'fallback' },
+      -- minuet's suggestions: accept the whole thing (<Tab>) or its next line (<S-Tab>)
+      -- when one is shown, else continue the chain.
+      ['<Tab>'] = { minuet_vt('accept'), 'snippet_forward', 'accept', 'fallback' },
+      ['<S-Tab>'] = { minuet_vt('accept_line'), 'snippet_backward', 'fallback' },
       ['<C-j>'] = { 'select_next', 'fallback' },
       ['<C-k>'] = { 'select_prev', 'fallback' },
       ['<ScrollWheelDown>'] = { 'select_next', 'fallback' },
@@ -45,17 +60,17 @@ return {
     },
     appearance = { nerd_font_variant = 'mono' },
     sources = {
-      default = { 'lsp', 'path', 'snippets', 'buffer', 'minuet' },
+      default = { 'lsp', 'path', 'snippets', 'buffer' },
       per_filetype = { sql = { 'vim-dadbod-completion', 'buffer', 'lsp' } },
       providers = {
-        minuet = { module = 'minuet.blink', name = 'AI' },
         ['vim-dadbod-completion'] = { module = 'blink.compat.source', name = 'vim-dadbod-completion' },
       },
     },
     completion = {
       documentation = { auto_show = true, auto_show_delay_ms = 200 },
-      -- Ghost-text preview of the top item (Copilot-style; AI suggestions show inline).
-      ghost_text = { enabled = true },
+      -- blink's own ghost text is off: minuet's virtual text is the inline suggestion
+      -- (it shows even while this menu is open, and the two would overlap).
+      ghost_text = { enabled = false },
     },
     signature = { enabled = true },
   },
