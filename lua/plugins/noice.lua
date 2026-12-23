@@ -27,6 +27,7 @@ return {
         end
 
         timer:close()
+        timer = nil -- later queued callbacks stop at the guard above
 
         require('noice').setup {
           cmdline = { enabled = true },
